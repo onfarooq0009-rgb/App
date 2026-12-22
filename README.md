@@ -10,4 +10,4 @@ dotplays is a third-party site. If it changes or blocks requests, the app stops 
 YouTube is unsupported. Only download content you own or have permission to save.
 
 ## Not built yet
-Signed release/AAB, separate History and Settings tabs, Room, theme picker, concurrency limit.
+Pause/resume, signed release/AAB. Replace the short privacy and terms text in Settings.kt before publishing.

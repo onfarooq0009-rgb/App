@@ -1,22 +1,38 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.example.mediadownloader
 
+import android.app.DownloadManager
+import android.content.*
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import coil.compose.AsyncImage
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.*
 
 // The supported list shown on dotplays.com/video-downloader: name, initials, tile colour.
 private val sites = listOf(
@@ -30,83 +46,62 @@ private val sites = listOf(
 )
 
 @Composable
-fun HomeScreen(vm: MainViewModel, padding: PaddingValues) {
+fun HomeScreen(vm: MainViewModel) {
     val clipboard = LocalClipboardManager.current
-    Page(padding) {
+    var all by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val paste: () -> Unit = { clipboard.getText()?.text?.let { vm.url = it } }
+    Page {
         item {
-            Column(
-                Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF5B4BDB), Color(0xFF9B3FC8)))).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Media Downloader", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Share a post to this app, or paste its link.", color = Color.White)
-                TextField(
-                    vm.url, { vm.url = it }, Modifier.fillMaxWidth(), placeholder = { Text("https://") }, singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    trailingIcon = { if (vm.url.isNotEmpty()) IconButton({ vm.url = ""; vm.media = null; vm.error = null }) { Icon(Icons.Default.Close, "Clear link") } },
-                    colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button({ clipboard.getText()?.text?.let { vm.url = it } }, Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = .2f), contentColor = Color.White)) { Text("Paste link") }
-                    Button({ vm.analyze() }, Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF3D2FB0))) { Text("Get media") }
-                }
-            }
-        }
-        vm.error?.let {
-            item {
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                    Text(it, Modifier.padding(16.dp))
-                }
-            }
-        }
-        vm.media?.let { m ->
-            item {
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-                    m.thumbnail?.let { AsyncImage(it, null, Modifier.fillMaxWidth().height(220.dp), contentScale = ContentScale.Crop) }
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(m.title, maxLines = 3, style = MaterialTheme.typography.titleMedium)
-                        Text(listOfNotNull(m.platform, m.author, m.duration?.let { "%d:%02d".format(it / 60, it % 60) }).joinToString(", "))
-                        m.options.forEach { o ->
-                            Button({ vm.download(o) }, Modifier.fillMaxWidth()) {
-                                Text("Download ${o.quality} ${o.ext.uppercase()}" +
-                                    (if (m.options.any { it.item > 1 }) " (item ${o.item})" else "") +
-                                    (o.size?.let { ", %.1f MB".format(it / 1_048_576.0) } ?: ""))
-                            }
-                        }
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Box {
+                    IconButton({ menu = true }) { Icon(Icons.Default.Menu, "Menu") }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("Download history") }, { menu = false; vm.tab = 2 })
+                        DropdownMenuItem({ Text("About app") }, { menu = false; vm.about = true })
                     }
                 }
+                IconButton({ vm.tab = 3 }) { Icon(Icons.Default.Settings, "Settings") }
             }
         }
-        item { Text("${sites.size} supported sites", style = MaterialTheme.typography.titleLarge) }
         item {
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    sites.chunked(4).forEach { row ->
-                        Row {
-                            row.forEach { (name, initials, hex) ->
-                                val color = Color(hex)
-                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box(Modifier.size(48.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-                                        Text(initials, color = if (color.luminance() > .5f) Color.Black else Color.White, fontWeight = FontWeight.Bold)
-                                    }
-                                    Text(name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                }
-                            }
-                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(painterResource(R.drawable.ic_app), null, Modifier.size(96.dp))
+                Text("Media Downloader", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Download • Save • Enjoy", color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        item {
+            OutlinedTextField(vm.url, { vm.url = it }, Modifier.fillMaxWidth(), placeholder = { Text("Paste video link here...") },
+                singleLine = true, shape = RoundedCornerShape(18.dp), leadingIcon = { Icon(Icons.Default.Link, null) },
+                trailingIcon = { IconButton(paste) { Icon(Icons.Default.ContentCopy, "Paste") } })
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SoftButton("Paste", Icons.Default.ContentPaste, Modifier.weight(1f), paste)
+                SoftButton("Clear", Icons.Default.Close, Modifier.weight(1f)) { vm.url = ""; vm.error = null }
+            }
+        }
+        item { GradientButton("Analyze Link", Icons.Default.Download) { vm.analyze() } }
+        vm.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+        item { Header("Supported Platforms", if (all) "Show less" else "See All") { all = !all } }
+        items((if (all) sites else sites.take(8)).chunked(4)) { row ->
+            Row {
+                row.forEach { (name, initials, hex) ->
+                    val color = Color(hex)
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(color), contentAlignment = Alignment.Center) {
+                            Text(initials, color = if (color.luminance() > .5f) Color.Black else Color.White, fontWeight = FontWeight.Bold)
                         }
+                        Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        item { Text("Download from the share menu", style = MaterialTheme.typography.titleLarge) }
-        item {
-            Text("1. Open a public post and tap Share.\n2. Choose Media Downloader.\n3. " +
-                if (vm.autoDownload) "The download starts by itself." else "Pick a quality to download.",
-                Modifier.padding(bottom = 16.dp))
-        }
+        item { Header("Recent Downloads", "See All") { vm.tab = 2 } }
+        if (vm.entries.isEmpty()) item { Text("Your downloads will show up here.") }
+        items(vm.entries.take(3), key = { it.id }) { EntryRow(vm, it, false) }
     }
 }
 

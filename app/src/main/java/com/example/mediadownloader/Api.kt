@@ -32,7 +32,7 @@ object Api {
     )
 
     private fun JSONObject.text(key: String) = if (isNull(key)) null else optString(key).ifBlank { null }
-    private fun absolute(path: String) = java.net.URI("$BASE/").resolve(path).toString()
+    private fun absolute(path: String) = if (path.startsWith("http")) path else "$BASE/${path.removePrefix("/")}"
 
     suspend fun analyze(link: String): Media = withContext(Dispatchers.IO) {
         val body = JSONObject().put("url", link).toString().toRequestBody("application/json".toMediaType())
