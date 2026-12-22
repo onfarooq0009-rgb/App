@@ -47,15 +47,22 @@ fun EntryRow(vm: MainViewModel, e: Entry, history: Boolean) {
                 val info = when {
                     group == 2 -> "${e.platform} • ${DateFormat.getDateInstance().format(Date(e.date))} • ${mb(s?.total ?: 0L)}"
                     group == 3 -> "Failed"
+                    s?.state == DownloadManager.STATUS_PAUSED -> "Paused: waiting for network or Wi-Fi"
                     s == null || s.state != DownloadManager.STATUS_RUNNING -> "Waiting..."
                     s.total > 0 -> "${mb(s.done)} / ${mb(s.total)} • ${s.done * 100 / s.total}%"
                     else -> mb(s.done)
                 }
                 Text(info, style = MaterialTheme.typography.bodySmall)
-                if (group == 1 && s != null && s.total > 0)
-                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.Gray.copy(alpha = .25f))) {
-                        Box(Modifier.fillMaxWidth((s.done.toFloat() / s.total).coerceIn(0f, 1f)).fillMaxHeight().background(Gradient))
-                    }
+                if (group == 1 && s != null && s.state != DownloadManager.STATUS_PAUSED) {
+                    val bar = Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).clip(CircleShape)
+                    if (s.state == DownloadManager.STATUS_RUNNING && s.total > 0) {
+                        val fraction by animateFloatAsState((s.done.toFloat() / s.total).coerceIn(0f, 1f),
+                            tween(1000, easing = LinearEasing), label = "download")
+                        Box(bar.background(Color.Gray.copy(alpha = .25f))) {
+                            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Gradient))
+                        }
+                    } else LinearProgressIndicator(bar)
+                }
                 if (history) Row {
                     IconButton({ vm.downloads.open(e.dm, false) }) { Icon(Icons.Default.PlayArrow, "Open") }
                     IconButton({ vm.downloads.open(e.dm, true) }) { Icon(Icons.Default.Share, "Share") }

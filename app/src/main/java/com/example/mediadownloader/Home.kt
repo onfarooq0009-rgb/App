@@ -33,6 +33,8 @@ import coil.compose.AsyncImage
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlinx.coroutines.delay
 
 // The supported list shown on dotplays.com/video-downloader: name, initials, tile colour.
 private val sites = listOf(
@@ -107,26 +109,30 @@ fun HomeScreen(vm: MainViewModel) {
 
 @Composable
 fun ParsingDialog(percent: Int, onCancel: () -> Unit) {
-    val motion = rememberInfiniteTransition(label = "parse")
-    val bounce by motion.animateFloat(-6f, 6f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "arrow")
-    val phase by motion.animateFloat(0f, 3f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "tiles")
+    val progress by animateFloatAsState(percent / 100f, tween(300), label = "parse")
+    var seconds by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(1000); seconds++ } }
+    val stage = when {
+        percent == 100 -> "Ready!"
+        seconds >= 12 -> "Still working, this one is slow…"
+        seconds >= 4 -> "Finding videos and images…"
+        else -> "Connecting…"
+    }
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(dismissOnClickOutside = false)) {
         Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("↓", Modifier.offset(y = bounce.dp), color = MaterialTheme.colorScheme.secondary,
-                    style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    repeat(3) { i ->
-                        Box(Modifier.size(48.dp).alpha(if (phase.toInt() % 3 == i) 1f else .25f).clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.PlayArrow, null, tint = MaterialTheme.colorScheme.secondary)
-                        }
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(156.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.fillMaxSize(), strokeWidth = 2.dp)
+                    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+                    Canvas(Modifier.fillMaxSize().padding(14.dp)) {
+                        val ring = Stroke(10.dp.toPx(), cap = StrokeCap.Round)
+                        drawCircle(track, style = ring)
+                        drawArc(Gradient, -90f, 360f * progress, false, style = ring)
                     }
+                    Text("$percent%", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 }
-                Text("$percent%", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
-                Text("Parsing the link, please wait…", style = MaterialTheme.typography.titleMedium)
-                HorizontalDivider()
+                Text(stage, style = MaterialTheme.typography.titleMedium)
                 Text("Only public posts can be downloaded.", style = MaterialTheme.typography.bodySmall)
                 TextButton(onCancel) { Text("Cancel") }
             }

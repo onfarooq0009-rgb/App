@@ -59,7 +59,10 @@ class Downloads(private val context: Context) {
         val states = statuses()
         var active = list.count { it.dm >= 0 && states[it.dm]?.state in busy }
         save(list.asReversed().map {
-            if (it.dm < 0 && active < number("max", 3)) { active++; it.copy(dm = enqueue(it)) } else it
+            if (it.dm < 0 && active < number("max", 3)) {
+                // A rejected download is marked failed (id 0 never exists) instead of retried forever.
+                runCatching { enqueue(it) }.fold({ id -> active++; it.copy(dm = id) }, { _ -> it.copy(dm = 0) })
+            } else it
         }.asReversed())
     }
 

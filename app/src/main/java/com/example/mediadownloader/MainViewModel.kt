@@ -47,8 +47,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun analyze(auto: Boolean = false) {
         cancel()
         media = null
-        val target = url.trim()
-        error = if (target.startsWith("http://") || target.startsWith("https://")) null else "Enter a link that starts with https://"
+        val target = link(url) ?: ""
+        error = if (target.isNotEmpty()) null else "Enter a link that starts with https://"
         if (error != null) return
         job = viewModelScope.launch {
             // The service reports no parsing progress, so this estimate stops at 95.
@@ -62,6 +62,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 source = target
                 if (auto) downloadAll(found) else { media = found; selected = 0 }
             } catch (e: CancellationException) { throw e }
+            catch (e: java.net.UnknownHostException) { error = "Can't reach the server. Check your internet" }
+            catch (e: java.io.InterruptedIOException) { error = "The request timed out. Try again" }
             catch (e: Exception) { error = e.message ?: "Network error" }
             ticker.cancel()
             percent = null
